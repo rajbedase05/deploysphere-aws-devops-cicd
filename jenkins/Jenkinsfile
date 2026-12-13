@@ -1,0 +1,49 @@
+
+pipeline {
+    agent any
+
+    environment {
+        IMAGE_NAME = 'deploysphere'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                echo 'Checking out DeploySphere source code'
+                checkout scm
+            }
+        }
+
+        stage('Build') {
+            steps {
+                echo 'Installing Python dependencies'
+                sh 'python3 -m pip install -r requirements.txt'
+            }
+        }
+
+        stage('Test') {
+            steps {
+                echo 'Running automated tests'
+                sh 'python3 -m pytest -v'
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                echo 'Building DeploySphere Docker image'
+                sh 'docker build -f docker/Dockerfile -t deploysphere:${BUILD_NUMBER} .'
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'DeploySphere CI pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'DeploySphere CI pipeline failed!'
+        }
+    }
+}
