@@ -10,6 +10,7 @@ pipeline {
 
     stages {
 
+        // 1. Checkout source code from GitHub
         stage('Checkout') {
             steps {
                 echo 'Checking out DeploySphere source code'
@@ -17,6 +18,7 @@ pipeline {
             }
         }
 
+        // 2. Install Python dependencies
         stage('Build') {
             steps {
                 sh '''
@@ -27,12 +29,14 @@ pipeline {
             }
         }
 
+        // 3. Run application tests
         stage('Test') {
             steps {
                 sh '${VENV}/bin/python -m pytest -v'
             }
         }
 
+        // 4. Build Docker image
         stage('Docker Build') {
             steps {
                 sh '''
@@ -43,6 +47,7 @@ pipeline {
             }
         }
 
+        // 5. Scan Docker image using Trivy
         stage('Trivy Security Scan') {
             steps {
                 sh '''
@@ -56,6 +61,7 @@ pipeline {
             }
         }
 
+        // 6. Push image to Docker Hub
         stage('Push Image to Docker Hub') {
             steps {
                 withCredentials([usernamePassword(
@@ -82,127 +88,129 @@ pipeline {
             }
         }
 
+        // 7. Deploy application with automatic rollback
+        stage('Deploy to AWS EC2') {
+            steps {
+                sh '''
+                    set -e
 
-stage('Deploy to AWS EC2') {
-    steps {
-        sh '''
-            set -e
+                    IMAGE="${DOCKERHUB_USER}/${IMAGE_NAME}:${BUILD_NUMBER}"
 
-            IMAGE="${DOCKERHUB_USER}/${IMAGE_NAME}:${BUILD_NUMBER}"
+                    echo "Finding currently running application"
 
-            echo "Finding currently running application"
+                    OLD_IMAGE=$(docker inspect \
+                        --format='{{.Config.Image}}' deploysphere-app)
 
-            OLD_IMAGE=$(docker inspect \
-                --format='{{.Config.Image}}' deploysphere-app)
+                    echo "Current version: $OLD_IMAGE"
+                    echo "New version: $IMAGE"
 
-            echo "Current version: $OLD_IMAGE"
-            echo "New version: $IMAGE"
+                    echo "Pulling new image"
+                    docker pull "$IMAGE"
 
-            echo "Pulling new image"
-            docker pull "$IMAGE"
+                    echo "Starting candidate container"
 
-            echo "Starting candidate container"
+                    docker rm -f deploysphere-candidate 2>/dev/null || true
 
-            docker rm -f deploysphere-candidate 2>/dev/null || true
+                    docker run -d \
+                        --name deploysphere-candidate \
+                        -p 5001:5000 \
+                        "$IMAGE"
 
-            docker run -d \
-                --name deploysphere-candidate \
-                -p 5001:5000 \
-                "$IMAGE"
+                    echo "Checking candidate health"
 
-            echo "Checking candidate health"
+                    HEALTHY=0
 
-            HEALTHY=0
+                    for i in $(seq 1 10); do
+                        if curl -fsS http://localhost:5001/health; then
+                            HEALTHY=1
+                            break
+                        fi
+                        sleep 3
+                    done
 
-            for i in $(seq 1 10); do
-                if curl -fsS http://localhost:5001/health; then
-                    HEALTHY=1
-                    break
-                fi
-                sleep 3
-            done
-
-            if [ "$HEALTHY" -ne 1 ]; then
-                echo "Candidate health check failed"
-                docker logs deploysphere-candidate
-                docker rm -f deploysphere-candidate
-                exit 1
-            fi
-
-            echo "Candidate is healthy"
-
-            echo "Stopping old application"
-
-            docker rm -f deploysphere-app
-            docker rm -f deploysphere-candidate
-
-            echo "Starting new application"
-
-            if ! docker run -d \
-                --name deploysphere-app \
-                -p 5000:5000 \
-                --restart unless-stopped \
-                "$IMAGE"; then
-
-                echo "New deployment failed. Starting rollback"
-
-                docker rm -f deploysphere-app 2>/dev/null || true
-
-                docker run -d \
-                    --name deploysphere-app \
-                    -p 5000:5000 \
-                    --restart unless-stopped \
-                    "$OLD_IMAGE"
-
-                exit 1
-            fi
-
-            echo "Checking final application health"
-
-            HEALTHY=0
-
-            for i in $(seq 1 10); do
-                if curl -fsS http://localhost:5000/health; then
-                    HEALTHY=1
-                    break
-                fi
-                sleep 3
-            done
-
-            if [ "$HEALTHY" -ne 1 ]; then
-
-                echo "New application health check failed"
-                echo "Starting automatic rollback"
-
-                docker logs deploysphere-app || true
-                docker rm -f deploysphere-app
-
-                docker run -d \
-                    --name deploysphere-app \
-                    -p 5000:5000 \
-                    --restart unless-stopped \
-                    "$OLD_IMAGE"
-
-                echo "Checking rollback health"
-
-                for i in $(seq 1 10); do
-                    if curl -fsS http://localhost:5000/health; then
-                        echo "Rollback successful: $OLD_IMAGE"
+                    if [ "$HEALTHY" -ne 1 ]; then
+                        echo "Candidate health check failed"
+                        docker logs deploysphere-candidate || true
+                        docker rm -f deploysphere-candidate || true
                         exit 1
                     fi
-                    sleep 3
-                done
 
-                echo "CRITICAL: Rollback health check failed"
-                docker logs deploysphere-app || true
-                exit 1
-            fi
+                    echo "Candidate is healthy"
 
-            echo "Deployment successful: $IMAGE"
-        '''
+                    echo "Stopping old application"
+
+                    docker rm -f deploysphere-app
+                    docker rm -f deploysphere-candidate
+
+                    echo "Starting new application"
+
+                    if ! docker run -d \
+                        --name deploysphere-app \
+                        -p 5000:5000 \
+                        --restart unless-stopped \
+                        "$IMAGE"; then
+
+                        echo "New deployment failed. Starting rollback"
+
+                        docker rm -f deploysphere-app 2>/dev/null || true
+
+                        docker run -d \
+                            --name deploysphere-app \
+                            -p 5000:5000 \
+                            --restart unless-stopped \
+                            "$OLD_IMAGE"
+
+                        exit 1
+                    fi
+
+                    echo "Checking final application health"
+
+                    HEALTHY=0
+
+                    for i in $(seq 1 10); do
+                        if curl -fsS http://localhost:5000/health; then
+                            HEALTHY=1
+                            break
+                        fi
+                        sleep 3
+                    done
+
+                    if [ "$HEALTHY" -ne 1 ]; then
+
+                        echo "New application health check failed"
+                        echo "Starting automatic rollback"
+
+                        docker logs deploysphere-app || true
+                        docker rm -f deploysphere-app
+
+                        docker run -d \
+                            --name deploysphere-app \
+                            -p 5000:5000 \
+                            --restart unless-stopped \
+                            "$OLD_IMAGE"
+
+                        echo "Checking rollback health"
+
+                        for i in $(seq 1 10); do
+                            if curl -fsS http://localhost:5000/health; then
+                                echo "Rollback successful: $OLD_IMAGE"
+                                exit 1
+                            fi
+                            sleep 3
+                        done
+
+                        echo "CRITICAL: Rollback health check failed"
+                        docker logs deploysphere-app || true
+                        exit 1
+                    fi
+
+                    echo "Deployment successful: $IMAGE"
+                '''
+            }
+        }
     }
-}
 
+    // Pipeline result messages
     post {
         success {
             echo 'DeploySphere CI/CD pipeline completed successfully!'
