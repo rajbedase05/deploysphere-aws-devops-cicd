@@ -4,6 +4,7 @@ pipeline {
 
     environment {
         IMAGE_NAME = 'deploysphere'
+        DOCKERHUB_USER = 'bedaseraj'
         VENV = '.venv'
     }
 
@@ -18,8 +19,6 @@ pipeline {
 
         stage('Build') {
             steps {
-                echo 'Creating Python virtual environment'
-
                 sh '''
                     python3 -m venv ${VENV}
                     ${VENV}/bin/python -m pip install --upgrade pip
@@ -30,18 +29,12 @@ pipeline {
 
         stage('Test') {
             steps {
-                echo 'Running Pytest'
-
-                sh '''
-                    ${VENV}/bin/python -m pytest -v
-                '''
+                sh '${VENV}/bin/python -m pytest -v'
             }
         }
 
         stage('Docker Build') {
             steps {
-                echo 'Building Docker image'
-
                 sh '''
                     docker build \
                         -f docker/Dockerfile \
@@ -52,8 +45,6 @@ pipeline {
 
         stage('Trivy Security Scan') {
             steps {
-                echo 'Scanning Docker image for HIGH and CRITICAL vulnerabilities'
-
                 sh '''
                     trivy --config "" image \
                         --scanners vuln \
@@ -75,16 +66,12 @@ pipeline {
                     sh '''
                         set +x
 
-                        echo "Logging in to Docker Hub"
-
                         printf '%s' "$DOCKERHUB_TOKEN" | docker login \
                             --username "$DOCKERHUB_USERNAME" \
                             --password-stdin
 
                         docker tag ${IMAGE_NAME}:${BUILD_NUMBER} \
                             "$DOCKERHUB_USERNAME/${IMAGE_NAME}:${BUILD_NUMBER}"
-
-                        echo "Pushing image to Docker Hub"
 
                         docker push \
                             "$DOCKERHUB_USERNAME/${IMAGE_NAME}:${BUILD_NUMBER}"
@@ -94,83 +81,80 @@ pipeline {
                 }
             }
         }
-    }
 
-stage('Deploy to AWS EC2') {
-    steps {
-        echo 'Deploying application on AWS EC2'
+        stage('Deploy to AWS EC2') {
+            steps {
+                sh '''
+                    set -e
 
-        sh '''
-            set -e
+                    IMAGE="${DOCKERHUB_USER}/${IMAGE_NAME}:${BUILD_NUMBER}"
 
-            IMAGE="bedaseraj/deploysphere:${BUILD_NUMBER}"
+                    echo "Pulling image"
+                    docker pull "$IMAGE"
 
-            echo "Pulling image from Docker Hub"
-            docker pull "$IMAGE"
+                    echo "Starting candidate container"
+                    docker rm -f deploysphere-candidate 2>/dev/null || true
 
-            echo "Starting candidate container"
-            docker rm -f deploysphere-candidate 2>/dev/null || true
+                    docker run -d \
+                        --name deploysphere-candidate \
+                        -p 5001:5000 \
+                        "$IMAGE"
 
-            docker run -d \
-                --name deploysphere-candidate \
-                -p 5001:5000 \
-                "$IMAGE"
+                    echo "Checking candidate health"
 
-            echo "Checking candidate application health"
+                    HEALTHY=0
 
-            for i in $(seq 1 10); do
-                if curl -fsS http://localhost:5001/health; then
-                    echo "Candidate health check passed"
-                    break
-                fi
+                    for i in $(seq 1 10); do
+                        if curl -fsS http://localhost:5001/health; then
+                            HEALTHY=1
+                            break
+                        fi
+                        sleep 3
+                    done
 
-                if [ "$i" -eq 10 ]; then
-                    echo "Candidate health check failed"
-                    docker logs deploysphere-candidate
+                    if [ "$HEALTHY" -ne 1 ]; then
+                        echo "Candidate health check failed"
+                        docker logs deploysphere-candidate
+                        docker rm -f deploysphere-candidate
+                        exit 1
+                    fi
+
+                    echo "Replacing old application"
+
+                    docker rm -f deploysphere-app 2>/dev/null || true
                     docker rm -f deploysphere-candidate
+
+                    docker run -d \
+                        --name deploysphere-app \
+                        -p 5000:5000 \
+                        --restart unless-stopped \
+                        "$IMAGE"
+
+                    echo "Checking final application health"
+
+                    for i in $(seq 1 10); do
+                        if curl -fsS http://localhost:5000/health; then
+                            echo "Deployment successful"
+                            exit 0
+                        fi
+                        sleep 3
+                    done
+
+                    echo "Final health check failed"
+                    docker logs deploysphere-app
                     exit 1
-                fi
-
-                sleep 3
-            done
-
-            echo "Replacing old application container"
-
-            docker rm -f deploysphere-app 2>/dev/null || true
-            docker rm -f deploysphere-candidate
-
-            docker run -d \
-                --name deploysphere-app \
-                -p 5000:5000 \
-                --restart unless-stopped \
-                "$IMAGE"
-
-            echo "Checking deployed application"
-
-            for i in $(seq 1 10); do
-                if curl -fsS http://localhost:5000/health; then
-                    echo "Deployment successful"
-                    exit 0
-                fi
-
-                sleep 3
-            done
-
-            echo "Final health check failed"
-            docker logs deploysphere-app
-            exit 1
-        '''
+                '''
+            }
+        }
     }
-}
-
 
     post {
         success {
-            echo 'DeploySphere CI pipeline completed successfully!'
+            echo 'DeploySphere CI/CD pipeline completed successfully!'
         }
 
         failure {
-            echo 'DeploySphere CI pipeline failed. Check the console output.'
+            echo 'DeploySphere pipeline failed. Check Console Output.'
         }
 
         always {
