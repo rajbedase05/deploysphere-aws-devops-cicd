@@ -96,6 +96,74 @@ pipeline {
         }
     }
 
+stage('Deploy to AWS EC2') {
+    steps {
+        echo 'Deploying application on AWS EC2'
+
+        sh '''
+            set -e
+
+            IMAGE="bedaseraj/deploysphere:${BUILD_NUMBER}"
+
+            echo "Pulling image from Docker Hub"
+            docker pull "$IMAGE"
+
+            echo "Starting candidate container"
+            docker rm -f deploysphere-candidate 2>/dev/null || true
+
+            docker run -d \
+                --name deploysphere-candidate \
+                -p 5001:5000 \
+                "$IMAGE"
+
+            echo "Checking candidate application health"
+
+            for i in $(seq 1 10); do
+                if curl -fsS http://localhost:5001/health; then
+                    echo "Candidate health check passed"
+                    break
+                fi
+
+                if [ "$i" -eq 10 ]; then
+                    echo "Candidate health check failed"
+                    docker logs deploysphere-candidate
+                    docker rm -f deploysphere-candidate
+                    exit 1
+                fi
+
+                sleep 3
+            done
+
+            echo "Replacing old application container"
+
+            docker rm -f deploysphere-app 2>/dev/null || true
+            docker rm -f deploysphere-candidate
+
+            docker run -d \
+                --name deploysphere-app \
+                -p 5000:5000 \
+                --restart unless-stopped \
+                "$IMAGE"
+
+            echo "Checking deployed application"
+
+            for i in $(seq 1 10); do
+                if curl -fsS http://localhost:5000/health; then
+                    echo "Deployment successful"
+                    exit 0
+                fi
+
+                sleep 3
+            done
+
+            echo "Final health check failed"
+            docker logs deploysphere-app
+            exit 1
+        '''
+    }
+}
+
+
     post {
         success {
             echo 'DeploySphere CI pipeline completed successfully!'
