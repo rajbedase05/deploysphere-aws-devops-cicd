@@ -48,6 +48,20 @@ pipeline {
                 '''
             }
         }
+
+        stage('Trivy Security Scan') {
+            steps {
+                echo 'Scanning Docker image for vulnerabilities'
+
+                sh '''
+                    trivy --config "" image \
+                    --severity HIGH,CRITICAL \
+                    --exit-code 0 \
+                    --no-progress \
+                    ${IMAGE_NAME}:${BUILD_NUMBER}
+                '''
+            }
+        }
     }
 
     post {
