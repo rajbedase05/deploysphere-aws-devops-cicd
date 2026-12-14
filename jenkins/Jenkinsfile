@@ -8,6 +8,7 @@ pipeline {
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 echo 'Checking out DeploySphere source code'
@@ -22,15 +23,14 @@ pipeline {
                 sh '''
                     python3 -m venv ${VENV}
                     ${VENV}/bin/python -m pip install --upgrade pip
-                    ${VENV}/bin/python -m pip install -r requirements.txt
-                    ${VENV}/bin/python -m pip install pytest
+                    ${VENV}/bin/pip install -r requirements.txt
                 '''
             }
         }
 
         stage('Test') {
             steps {
-                echo 'Running automated tests'
+                echo 'Running Pytest'
 
                 sh '''
                     ${VENV}/bin/python -m pytest -v
@@ -40,26 +40,58 @@ pipeline {
 
         stage('Docker Build') {
             steps {
-                echo 'Building DeploySphere Docker image'
+                echo 'Building Docker image'
 
                 sh '''
-                    docker build -f docker/Dockerfile \
-                    -t ${IMAGE_NAME}:${BUILD_NUMBER} .
+                    docker build \
+                        -f docker/Dockerfile \
+                        -t ${IMAGE_NAME}:${BUILD_NUMBER} .
                 '''
             }
         }
 
         stage('Trivy Security Scan') {
             steps {
-                echo 'Scanning Docker image for vulnerabilities'
+                echo 'Scanning Docker image for HIGH and CRITICAL vulnerabilities'
 
                 sh '''
                     trivy --config "" image \
-                    --severity HIGH,CRITICAL \
-                    --exit-code 0 \
-                    --no-progress \
-                    ${IMAGE_NAME}:${BUILD_NUMBER}
+                        --scanners vuln \
+                        --severity HIGH,CRITICAL \
+                        --exit-code 0 \
+                        --no-progress \
+                        ${IMAGE_NAME}:${BUILD_NUMBER}
                 '''
+            }
+        }
+
+        stage('Push Image to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKERHUB_USERNAME',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+
+                        echo "Logging in to Docker Hub"
+
+                        printf '%s' "$DOCKERHUB_TOKEN" | docker login \
+                            --username "$DOCKERHUB_USERNAME" \
+                            --password-stdin
+
+                        docker tag ${IMAGE_NAME}:${BUILD_NUMBER} \
+                            "$DOCKERHUB_USERNAME/${IMAGE_NAME}:${BUILD_NUMBER}"
+
+                        echo "Pushing image to Docker Hub"
+
+                        docker push \
+                            "$DOCKERHUB_USERNAME/${IMAGE_NAME}:${BUILD_NUMBER}"
+
+                        docker logout
+                    '''
+                }
             }
         }
     }
@@ -70,7 +102,11 @@ pipeline {
         }
 
         failure {
-            echo 'DeploySphere CI pipeline failed!'
+            echo 'DeploySphere CI pipeline failed. Check the console output.'
+        }
+
+        always {
+            echo 'Pipeline execution finished.'
         }
     }
 }
