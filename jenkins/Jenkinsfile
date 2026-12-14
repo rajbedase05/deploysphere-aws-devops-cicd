@@ -4,10 +4,10 @@ pipeline {
 
     environment {
         IMAGE_NAME = 'deploysphere'
+        VENV = '.venv'
     }
 
     stages {
-
         stage('Checkout') {
             steps {
                 echo 'Checking out DeploySphere source code'
@@ -17,22 +17,35 @@ pipeline {
 
         stage('Build') {
             steps {
-                echo 'Installing Python dependencies'
-                sh 'python3 -m pip install -r requirements.txt'
+                echo 'Creating Python virtual environment'
+
+                sh '''
+                    python3 -m venv ${VENV}
+                    ${VENV}/bin/python -m pip install --upgrade pip
+                    ${VENV}/bin/python -m pip install -r requirements.txt
+                    ${VENV}/bin/python -m pip install pytest
+                '''
             }
         }
 
         stage('Test') {
             steps {
                 echo 'Running automated tests'
-                sh 'python3 -m pytest -v'
+
+                sh '''
+                    ${VENV}/bin/python -m pytest -v
+                '''
             }
         }
 
         stage('Docker Build') {
             steps {
                 echo 'Building DeploySphere Docker image'
-                sh 'docker build -f docker/Dockerfile -t deploysphere:${BUILD_NUMBER} .'
+
+                sh '''
+                    docker build -f docker/Dockerfile \
+                    -t ${IMAGE_NAME}:${BUILD_NUMBER} .
+                '''
             }
         }
     }
