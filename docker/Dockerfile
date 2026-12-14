@@ -11,7 +11,7 @@ RUN apt-get update \
 # Copy Python dependencies
 COPY requirements.txt .
 
-# Upgrade pip and setuptools, then install dependencies
+# Install dependencies
 RUN python -m pip install --no-cache-dir --upgrade pip setuptools \
     && python -m pip install --no-cache-dir -r requirements.txt
 
@@ -20,4 +20,5 @@ COPY app/ ./app/
 
 EXPOSE 5000
 
-CMD ["python", "app/app.py"]
+# Start Flask application using Gunicorn
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "app.app:app"]
