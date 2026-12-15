@@ -10,45 +10,31 @@ The main goal is to build a reliable and automated CI/CD pipeline that tests, sc
 
 ## Architecture
 
-```text
-Developer
-   |
-   v
-GitHub Repository
-   |
-   v
-Jenkins Pipeline
-   |
-   v
-Checkout Source Code
-   |
-   v
-Python Build
-   |
-   v
-Pytest
-   |
-   v
-Docker Image Build
-   |
-   v
-Trivy Security Scan
-   |
-   v
-Docker Hub
-   |
-   v
-AWS EC2 Deployment
-   |
-   v
-Application Health Check
-   |
-   v
-Amazon CloudWatch Monitoring
-   |
-   v
-CloudWatch Alarms and SNS Notifications
-```
+flowchart TD
+    A["Developer"] --> B["GitHub Repository"]
+    B --> C["Jenkins CI/CD Pipeline"]
+
+    C --> D["Checkout Source Code"]
+    D --> E["Python Build"]
+    E --> F["Pytest"]
+    F --> G["Docker Image Build"]
+    G --> H["Trivy Security Scan"]
+
+    H --> I["Docker Hub"]
+    I --> J["AWS EC2"]
+
+    J --> K["DeploySphere Application"]
+    K --> L["Health Check"]
+
+    L -->|Success| M["Application Running"]
+    L -->|Failure| N["Rollback Previous Image"]
+    N --> O["Restore Previous Application"]
+
+    J -.-> P["Amazon CloudWatch"]
+    P --> Q["CPU / Memory / Disk Metrics"]
+    Q --> R["CloudWatch Alarms"]
+    R --> S["Amazon SNS Notifications"]
+
 
 ## Technologies Used
 
