@@ -8,32 +8,86 @@ This project demonstrates automated software delivery using Jenkins, Docker, Tri
 
 The main goal is to build a reliable and automated CI/CD pipeline that tests, scans, builds, and deploys a Python Flask application to AWS EC2.
 
+
 ## Architecture
 
+```mermaid
 flowchart TD
+    %% Source Code
     A["Developer"] --> B["GitHub Repository"]
-    B --> C["Jenkins CI/CD Pipeline"]
+    B -->|Code Push| C["Jenkins CI/CD Pipeline"]
 
-    C --> D["Checkout Source Code"]
-    D --> E["Python Build"]
-    E --> F["Pytest"]
-    F --> G["Docker Image Build"]
-    G --> H["Trivy Security Scan"]
+    %% CI/CD Pipeline
+    subgraph CI["Continuous Integration"]
+        C --> D["Checkout Source Code"]
+        D --> E["Python Build"]
+        E --> F["Install Dependencies"]
+        F --> G["Pytest - Automated Tests"]
+        G --> H["Docker Image Build"]
+        H --> I["Trivy Vulnerability Scan"]
+    end
 
-    H --> I["Docker Hub"]
-    I --> J["AWS EC2"]
+    %% Container Registry
+    I -->|Push Docker Image| J["Docker Hub"]
 
-    J --> K["DeploySphere Application"]
-    K --> L["Health Check"]
+    %% Deployment
+    subgraph CD["Continuous Deployment"]
+        J -->|Pull Image| K["AWS EC2 Instance"]
+        K --> L["Candidate Container"]
+        L --> M["Candidate Health Check"]
+        M -->|Healthy| N["Deploy New Application"]
+        M -->|Unhealthy| O["Keep Previous Application Running"]
 
-    L -->|Success| M["Application Running"]
-    L -->|Failure| N["Rollback Previous Image"]
-    N --> O["Restore Previous Application"]
+        N --> P["Production Container"]
+        P --> Q["Final Health Check"]
 
-    J -.-> P["Amazon CloudWatch"]
-    P --> Q["CPU / Memory / Disk Metrics"]
-    Q --> R["CloudWatch Alarms"]
-    R --> S["Amazon SNS Notifications"]
+        Q -->|Success| R["Application Running"]
+        Q -->|Failure| S["Rollback to Previous Image"]
+        S --> T["Restore Previous Application"]
+    end
+
+    %% Monitoring
+    subgraph MON["Monitoring and Alerting"]
+        K -.-> U["Amazon CloudWatch"]
+        U --> V["CPU Metrics"]
+        U --> W["Memory Metrics"]
+        U --> X["Disk Metrics"]
+
+        V --> Y["CloudWatch Alarms"]
+        W --> Y
+        X --> Y
+
+        Y --> Z["Amazon SNS"]
+        Z --> AA["Email Notifications"]
+    end
+
+    %% Styling
+    classDef source fill:#e1f5fe,stroke:#0288d1,color:#000
+    classDef pipeline fill:#fff3e0,stroke:#ef6c00,color:#000
+    classDef security fill:#fce4ec,stroke:#c2185b,color:#000
+    classDef deploy fill:#e8f5e9,stroke:#2e7d32,color:#000
+    classDef monitor fill:#ede7f6,stroke:#673ab7,color:#000
+
+    class A,B source
+    class C,D,E,F,G,H pipeline
+    class I security
+    class J,K,L,M,N,O,P,Q,R,S,T deploy
+    class U,V,W,X,Y,Z,AA monitor
+```
+
+### Architecture Overview
+
+1. **Source Code:** Developer pushes code to GitHub.
+2. **Jenkins:** Automatically checks out the source code and runs the CI/CD pipeline.
+3. **Build and Test:** Python dependencies are installed and Pytest runs automated tests.
+4. **Docker:** Jenkins builds the application Docker image.
+5. **Security:** Trivy scans the image for HIGH and CRITICAL vulnerabilities.
+6. **Docker Hub:** Jenkins pushes the image to Docker Hub.
+7. **AWS Deployment:** EC2 pulls the new image and deploys the application.
+8. **Health Check:** The pipeline checks application health before and after deployment.
+9. **Rollback:** If the final deployment health check fails, the previous image is restored.
+10. **Monitoring:** CloudWatch collects CPU, memory and disk metrics.
+11. **Alerting:** CloudWatch alarms send notifications through Amazon SNS.
 
 
 ## Technologies Used
