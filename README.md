@@ -1,92 +1,239 @@
-$readme = @"
 # DeploySphere - AWS CI/CD & DevSecOps Project
 
 DeploySphere is an end-to-end CI/CD and DevSecOps project that automates application testing, Docker image building, security scanning, deployment to AWS EC2, and infrastructure monitoring.
 
 ## Project Overview
 
-This project demonstrates automated software delivery using Jenkins, Docker, Trivy, AWS EC2, and CloudWatch.
+This project demonstrates automated software delivery using Jenkins, Docker, Trivy, AWS EC2, and Amazon CloudWatch.
+
+The main goal is to build a reliable and automated CI/CD pipeline that tests, scans, builds, and deploys a Python Flask application to AWS EC2.
 
 ## Architecture
 
-GitHub -> Jenkins -> Build -> Pytest -> Docker Build -> Trivy Scan -> Docker Hub -> AWS EC2 -> Health Check -> CloudWatch
+```text
+Developer
+   |
+   v
+GitHub Repository
+   |
+   v
+Jenkins Pipeline
+   |
+   v
+Checkout Source Code
+   |
+   v
+Python Build
+   |
+   v
+Pytest
+   |
+   v
+Docker Image Build
+   |
+   v
+Trivy Security Scan
+   |
+   v
+Docker Hub
+   |
+   v
+AWS EC2 Deployment
+   |
+   v
+Application Health Check
+   |
+   v
+Amazon CloudWatch Monitoring
+   |
+   v
+CloudWatch Alarms and SNS Notifications
+```
 
 ## Technologies Used
 
-- AWS EC2 and IAM
-- Jenkins CI/CD
-- Docker
-- Trivy Security Scanner
-- Python and Flask
-- Gunicorn
-- Pytest
-- Git and GitHub
-- Docker Hub
-- Amazon CloudWatch and SNS
-- Ubuntu Linux
+| Category | Technologies |
+|---|---|
+| Cloud Platform | AWS |
+| Compute | Amazon EC2 |
+| CI/CD | Jenkins |
+| Containerization | Docker |
+| Security Scanning | Trivy |
+| Programming | Python |
+| Framework | Flask |
+| Production Server | Gunicorn |
+| Testing | Pytest |
+| Version Control | Git and GitHub |
+| Container Registry | Docker Hub |
+| Monitoring | Amazon CloudWatch |
+| Notifications | Amazon SNS |
+| Operating System | Ubuntu Linux |
 
 ## CI/CD Pipeline
 
-1. Checkout source code from GitHub.
-2. Install Python dependencies.
-3. Run automated tests using Pytest.
-4. Build Docker image.
-5. Scan Docker image using Trivy.
-6. Push image to Docker Hub.
-7. Deploy application to AWS EC2.
-8. Verify application health and perform rollback if final health check fails.
+The Jenkins pipeline automates the following stages:
 
-Note: The current Trivy scan reports HIGH and CRITICAL vulnerabilities but does not block deployment.
+1. **Checkout:** Pulls source code from the GitHub repository.
+2. **Build:** Creates a Python virtual environment and installs dependencies.
+3. **Test:** Runs automated application tests using Pytest.
+4. **Docker Build:** Builds the application Docker image.
+5. **Security Scan:** Scans the Docker image using Trivy.
+6. **Push Image:** Pushes the Docker image to Docker Hub.
+7. **Deploy:** Deploys the new image to AWS EC2.
+8. **Health Check:** Verifies that the deployed application is healthy.
+9. **Rollback:** Restores the previous image if the final deployment health check fails.
 
-## Application
+### Security Scan Note
 
+Trivy scans the Docker image for HIGH and CRITICAL vulnerabilities.
+
+Currently, the scan is configured in report-only mode. Vulnerability findings do not block deployment.
+
+## Application Details
+
+- Application: DeploySphere
 - Framework: Python Flask
-- Production server: Gunicorn
-- Port: 5000
-- Home endpoint: /
-- Health endpoint: /health
+- Production Server: Gunicorn
+- Container Port: 5000
 
-## AWS Monitoring
+### Application Endpoints
 
-CloudWatch namespace: DeploySphere
+| Endpoint | Description |
+|---|---|
+| `/` | Main application page |
+| `/health` | Application health check |
 
-Metrics:
-- mem_used_percent
-- disk_used_percent
-- CPUUtilization
+Health check example:
 
-Monitoring resources:
-- Dashboard: DeploySphere-Monitoring
-- Memory alarm: DeploySphere-High-Memory-Alarm
-- CPU alarm: DeploySphere-High-CPU-Alarm
-- Disk alarm: DeploySphere-High-Disk-Alarm
-- SNS topic: DeploySphere-Alerts
+```bash
+curl http://localhost:5000/health
+```
 
-## Security
+Expected response:
 
-- Jenkins Credentials for Docker Hub authentication.
-- Trivy container image vulnerability scanning.
-- IAM role-based CloudWatch access.
-- Deployment health checks and rollback logic.
+```text
+DeploySphere Healthy
+```
+
+## AWS Infrastructure and Monitoring
+
+DeploySphere uses AWS EC2 to host Jenkins and the application deployment environment.
+
+### CloudWatch Metrics
+
+- `CPUUtilization`
+- `mem_used_percent`
+- `disk_used_percent`
+
+### Monitoring Resources
+
+| Resource | Name |
+|---|---|
+| CloudWatch Namespace | DeploySphere |
+| Dashboard | DeploySphere-Monitoring |
+| Memory Alarm | DeploySphere-High-Memory-Alarm |
+| CPU Alarm | DeploySphere-High-CPU-Alarm |
+| Disk Alarm | DeploySphere-High-Disk-Alarm |
+| SNS Topic | DeploySphere-Alerts |
+
+CloudWatch monitors system resource utilization and generates alarms when configured thresholds are exceeded.
+
+## Security Practices
+
+- Jenkins credentials are used for Docker Hub authentication.
+- Trivy scans Docker images for vulnerabilities.
+- IAM role-based access is used for CloudWatch monitoring.
+- Application health checks validate deployments.
+- Rollback logic helps restore the previous application image when the final health check fails.
 
 ## Repository Structure
 
 ```text
 DeploySphere-AWS-DevSecOps/
+|
 |-- app/
+|   |-- app.py
+|
 |-- docker/
+|   |-- Dockerfile
+|
 |-- jenkins/
+|   |-- Jenkinsfile
+|
 |-- security/
+|
 |-- terraform/
+|
 |-- tests/
+|   |-- test_app.py
+|
 |-- requirements.txt
 |-- .gitignore
 |-- README.md
+```
+
+## Run Locally
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/rajbedase05/deploysphere-aws-devops-cicd.git
+```
+
+### 2. Navigate to the project directory
+
+```bash
+cd deploysphere-aws-devops-cicd
+```
+
+### 3. Install dependencies
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+### 4. Run application tests
+
+```bash
+python -m pytest -v
+```
+
+### 5. Build Docker image
+
+```bash
+docker build -t deploysphere:local -f docker/Dockerfile .
+```
+
+### 6. Run Docker container
+
+```bash
+docker run -d --name deploysphere-app -p 5000:5000 deploysphere:local
+```
+
+### 7. Check application health
+
+```bash
+curl http://localhost:5000/health
+```
+
+## Project Status
+
+- Jenkins CI/CD pipeline implemented.
+- Automated Pytest execution integrated.
+- Docker image build and Docker Hub push configured.
+- Trivy vulnerability scanning integrated.
+- AWS EC2 deployment operational.
+- CloudWatch monitoring and alarms configured.
+- Application health check verified.
+- Rollback logic implemented; rollback testing is pending.
+
 ## Author
 
 **Rajwardhan Bedase**
 
-- GitHub: https://github.com/rajbedase05
-- LinkedIn: https://www.linkedin.com/in/rajwardhan-bedase-9204aa28a/
-- Portfolio: https://rajwardhan05.netlify.app
+- GitHub: [rajbedase05](https://github.com/rajbedase05)
+- LinkedIn: [Rajwardhan Bedase](https://www.linkedin.com/in/rajwardhan-bedase-9204aa28a/)
+- Portfolio: [rajwardhan05.netlify.app](https://rajwardhan05.netlify.app)
+
+---
 
