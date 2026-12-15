@@ -82,3 +82,11 @@ DeploySphere-AWS-DevSecOps/
 |-- requirements.txt
 |-- .gitignore
 |-- README.md
+## Author
+
+**Rajwardhan Bedase**
+
+- GitHub: https://github.com/rajbedase05
+- LinkedIn: https://www.linkedin.com/in/rajwardhan-bedase-9204aa28a/
+- Portfolio: https://rajwardhan05.netlify.app
+
